@@ -1,0 +1,36 @@
+Jordan Sample
+Remote
+Content Creator | Video Editor | Data Entry Specialist
+
+SUMMARY
+Content creator and video editor with experience producing short-form videos
+for two growing channels. Skilled in CapCut editing, YouTube Studio analytics,
+Microsoft Excel, and data entry. Builds small Python and Flask web applications.
+
+EXPERIENCE
+Sample Media — YouTube Channel
+- Planned and published short-form videos on a regular schedule
+- Edit all videos in CapCut with captions synced to voiceover
+- Analyse YouTube Studio data daily to improve titles, hooks, and retention
+- Research competitor channels and mirror viral formats
+
+Studio Spark — Social Video Channel
+- Produced slideshow videos with consistent branding
+- Managed titles, descriptions, and keywords for every video
+- Tracked engagement trends to plan timely content
+
+SKILLS
+Video Editing, CapCut, YouTube, YouTube Studio, Content Creation,
+Social Media Marketing, SEO, Microsoft Excel, Data Entry, Data Analysis,
+Python, Flask, HTML, CSS, Git, GitHub, Communication, Time Management,
+Attention to Detail, Research
+
+PROJECTS
+- 10 system-design projects in Python and Flask (URL shortener, rate limiter,
+  real-time chat, notification service, task queue, file storage, search
+  autocomplete, API gateway, analytics dashboard, video streaming)
+- Lab 11 dynamic PHP website with MySQL, Bootstrap, login and registration
+- Personal portfolio website
+
+EDUCATION
+BS Computer Science — Sample University (Continuing)

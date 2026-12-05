@@ -1,0 +1,33 @@
+Job Title: Remote AI Automation Assistant (Content & Operations)
+
+We are looking for a Remote AI Automation Assistant to help our content and
+operations team work faster with AI tools. You will build small automations,
+keep our content pipeline organised, and turn raw ideas into published work.
+
+Responsibilities:
+- Build workflow automation with Zapier, Make, or n8n to connect our tools
+  and remove repetitive manual work.
+- Use AI automation and prompt engineering to draft, summarise, and repurpose
+  content across social media channels.
+- Edit short-form video in CapCut and publish it to YouTube with strong
+  titles, descriptions, and SEO.
+- Manage spreadsheets in Microsoft Excel and Google Sheets, including data
+  entry and data analysis for weekly reports.
+- Use Python to write small scripts and Flask to build simple internal web
+  tools and dashboards.
+- Apply machine learning concepts to tag and organise our growing video
+  library with the help of large language models.
+
+Requirements:
+- Experience with video editing, content creation, and social media marketing.
+- Working knowledge of Python, Flask, and API integration.
+- Hands-on experience with Zapier, Make, or n8n workflow automation.
+- Strong skills in Microsoft Excel, data entry, and attention to detail.
+- Good communication, time management, and problem solving skills.
+- Familiarity with AI automation, prompt engineering, and machine learning
+  is a strong plus.
+- Comfortable working remotely with a distributed team.
+
+Nice to have:
+- Experience with Docker and GitHub.
+- Knowledge of SEO and YouTube Studio analytics.

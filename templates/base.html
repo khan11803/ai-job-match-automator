@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AI Job-Match Automator{% endblock %}</title>
+<style>
+  :root { --navy:#1b2a4a; --gold:#c9a227; --ink:#222; --muted:#666; --line:#ddd;
+          --green:#1e7d32; --amber:#b26a00; --red:#b3261e; --bg:#f4f5f7; --card:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Georgia, 'Times New Roman', serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--navy); color:#fff; padding:18px 24px; }
+  header h1 { margin:0; font-size:22px; letter-spacing:.5px; }
+  header h1 span { color:var(--gold); }
+  header p { margin:4px 0 0; color:#cdd5e0; font-size:14px; }
+  nav { background:#24365c; padding:8px 24px; }
+  nav a { color:#e8ecf2; text-decoration:none; margin-right:20px; font-size:14px; }
+  nav a:hover { color:var(--gold); }
+  main { max-width:960px; margin:24px auto; padding:0 16px 48px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:22px; margin-bottom:20px; }
+  .card h2 { margin:0 0 6px; font-size:19px; color:var(--navy); }
+  .card h3 { margin:18px 0 8px; font-size:16px; color:var(--navy); border-bottom:2px solid var(--gold); padding-bottom:4px; }
+  .muted { color:var(--muted); font-size:14px; }
+  label { display:block; font-weight:bold; margin:14px 0 6px; font-size:15px; }
+  textarea { width:100%; min-height:220px; padding:10px; font:14px/1.5 monospace; border:1px solid var(--line); border-radius:6px; resize:vertical; }
+  textarea.resume-output { min-height:320px; }
+  .photo-preview { display:flex; align-items:center; gap:12px; margin:12px 0; }
+  .photo-preview img { width:76px; height:92px; object-fit:cover; border:1px solid var(--line); border-radius:5px; }
+  #resumePrintView { display:none; }
+  #resumePrintView.is-visible {
+    display:block; max-width:820px; margin:20px auto; padding:30px 38px;
+    background:#fff; border:1px solid var(--line); border-radius:8px;
+    box-shadow:0 3px 14px rgba(27,42,74,.08); color:#202a35;
+    font:10pt/1.38 Arial,sans-serif;
+  }
+  #resumePrintView .resume-header {
+    display:flex; align-items:center; justify-content:space-between; gap:18px;
+    background:#fff; color:#202a35; border-bottom:2px solid #2864f0;
+    padding:0 0 12px; margin:0 0 12px;
+  }
+  #resumePrintView h1 { color:#172033; font-size:22pt; margin:0 0 4px; letter-spacing:0; }
+  #resumePrintView .role { color:#2864f0; font-size:10pt; font-weight:bold; text-transform:uppercase; }
+  #resumePrintView .contact { color:#596a7d; margin-top:5px; font-size:9pt; }
+  #resumePrintView .resume-photo { width:82px; height:100px; object-fit:cover; border-radius:4px; }
+  #resumePrintView section { margin:0 0 10px; }
+  #resumePrintView h2 { color:#2864f0; border-bottom:1px solid #dce3ee; font-size:10pt; letter-spacing:.7px; text-transform:uppercase; margin:0 0 6px; padding-bottom:3px; }
+  #resumePrintView p { margin:3px 0; }
+  #resumePrintView .resume-entry-title { color:#172033; font-weight:bold; margin-top:7px; }
+  #resumePrintView .resume-entry-meta { color:#738096; font-size:8.5pt; margin-top:-2px; }
+  #resumePrintView ul { margin:3px 0; padding-left:18px; }
+  #resumePrintView li { margin:2px 0; }
+  @media print {
+    @page { size:A4; margin:12mm; }
+    body { background:#fff; }
+    body > header, body > nav, body > footer { display:none !important; }
+    main { max-width:none; margin:0; padding:0; }
+    main > *:not(#resumePrintView) { display:none !important; }
+    #resumePrintView, #resumePrintView.is-visible {
+      display:block !important; max-width:none; margin:0; padding:0;
+      border:0; border-radius:0; box-shadow:none; color:#202a35;
+      font:9.5pt/1.32 Arial,sans-serif;
+    }
+    #resumePrintView .resume-header { break-inside:avoid; page-break-inside:avoid; }
+    #resumePrintView .resume-photo { width:76px; height:92px; }
+    #resumePrintView section { margin:0 0 9px; }
+    #resumePrintView h2 { break-after:avoid; page-break-after:avoid; }
+    #resumePrintView p, #resumePrintView li { break-inside:avoid; page-break-inside:avoid; }
+    #resumePrintView .resume-entry-title { break-after:avoid; page-break-after:avoid; }
+  }
+  input[type=file] { font-size:14px; }
+  .btn { display:inline-block; background:var(--navy); color:#fff; border:none; padding:12px 26px; font-size:16px; border-radius:6px; cursor:pointer; margin-top:16px; }
+  .btn:hover { background:#2c4370; }
+  .btn-gold { background:var(--gold); color:#1b2a4a; font-weight:bold; }
+  .btn-gold:hover { background:#d9b23a; }
+  .btn-small { padding:7px 14px; font-size:13px; margin-top:0; }
+  .flash { background:#fdecea; border:1px solid #f5c6cb; color:var(--red); padding:12px 16px; border-radius:6px; margin-bottom:16px; }
+  .flash.success { background:#e6f4ea; border-color:#a8d5b5; color:var(--green); }
+  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:700px){ .two-col { grid-template-columns:1fr; } }
+  .gauge-wrap { display:flex; align-items:center; gap:28px; flex-wrap:wrap; }
+  .gauge { width:170px; height:170px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+           background:conic-gradient(var(--gauge-color,#1e7d32) calc(var(--score,0)*1%), #e6e8ec 0); flex-shrink:0; }
+  .gauge-inner { width:132px; height:132px; border-radius:50%; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .gauge-inner .num { font-size:40px; font-weight:bold; color:var(--navy); line-height:1; }
+  .gauge-inner .lbl { font-size:12px; color:var(--muted); margin-top:4px; }
+  .verdict { font-size:22px; font-weight:bold; color:var(--navy); }
+  .meta { color:var(--muted); font-size:14px; line-height:1.7; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  .chip { padding:6px 12px; border-radius:20px; font-size:14px; }
+  .chip.match { background:#e6f4ea; color:var(--green); border:1px solid #a8d5b5; }
+  .chip.miss { background:#fdecea; color:var(--red); border:1px solid #f5c6cb; }
+  .chip.kw { background:#eef2f8; color:var(--navy); border:1px solid #cdd5e0; }
+  .empty { color:var(--muted); font-style:italic; }
+  .bullet { background:#f8f6ec; border-left:4px solid var(--gold); padding:12px 14px; margin:10px 0; border-radius:0 6px 6px 0; }
+  .bullet b { color:var(--navy); }
+  pre.cover { white-space:pre-wrap; font:15px/1.7 Georgia, serif; background:#f8f9fb; border:1px solid var(--line); border-radius:6px; padding:16px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--navy); }
+  .score-pill { display:inline-block; min-width:44px; text-align:center; padding:4px 8px; border-radius:14px; color:#fff; font-weight:bold; }
+  footer { text-align:center; color:var(--muted); font-size:13px; padding:20px; }
+  code { background:#eef2f8; padding:2px 6px; border-radius:4px; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Job-Match <span>Automator</span></h1>
+  <p>Match your resume against any job description &mdash; offline, no API keys, no data leaves your machine.</p>
+</header>
+<nav>
+  <a href="{{ url_for('index') }}">New Analysis</a>
+  <a href="{{ url_for('history') }}">History</a>
+  <a href="{{ url_for('index', sample=1) }}">Try with Sample Data</a>
+</nav>
+<main>
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in msgs %}<div class="flash{% if cat == 'success' %} success{% endif %}">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer>AI Job-Match Automator &mdash; pure-Python TF-IDF + cosine similarity. Runs fully offline.</footer>
+</body>
+</html>

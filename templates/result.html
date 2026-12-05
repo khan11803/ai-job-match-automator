@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% block title %}Match Result &mdash; AI Job-Match Automator{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="gauge-wrap">
+    <div class="gauge" style="--score:{{ result.score }}; --gauge-color:{% if result.score >= 80 %}#1e7d32{% elif result.score >= 60 %}#c9a227{% elif result.score >= 40 %}#b26a00{% else %}#b3261e{% endif %};">
+      <div class="gauge-inner">
+        <div class="num">{{ result.score }}%</div>
+        <div class="lbl">MATCH SCORE</div>
+      </div>
+    </div>
+    <div>
+      <div class="verdict">{{ result.verdict }}</div>
+      <p class="meta">
+        Role: <b>{{ result.job_title }}</b><br>
+        Candidate: <b>{{ result.name }}</b><br>
+        Estimated TF-IDF cosine similarity: <b>{{ result.cosine }}</b> &nbsp;|&nbsp;
+        Skill coverage: <b>{{ (result.coverage * 100)|round|int }}%</b>
+        ({{ result.matched_skills|length }} of {{ result.jd_skills|length }} required skills found)<br>
+        <span class="muted">Analysis #{{ row.id }} &middot; {{ row.created_at }}</span>
+      </p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Matched skills ({{ result.matched_skills|length }})</h3>
+  {% if result.matched_skills %}
+  <div class="chips">
+    {% for s in result.matched_skills %}<span class="chip match">&#10003; {{ s }}</span>{% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No required skills from the job description were found in your resume.</p>
+  {% endif %}
+
+  <h3>Missing skills ({{ result.missing_skills|length }})</h3>
+  {% if result.missing_skills %}
+  <div class="chips">
+    {% for s in result.missing_skills %}<span class="chip miss">&#10007; {{ s }}</span>{% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">Your resume covers every skill the job description asks for.</p>
+  {% endif %}
+
+  <h3>Keyword overlap</h3>
+  <p class="muted">Top job-description keywords also present in your resume:</p>
+  <div class="chips">
+    {% for k in result.shared_keywords %}<span class="chip kw">{{ k }}</span>{% endfor %}
+    {% if not result.shared_keywords %}<span class="empty">None of the top keywords overlap.</span>{% endif %}
+  </div>
+  <p class="muted">Top job-description keywords missing from your resume:</p>
+  <div class="chips">
+    {% for k in result.jd_only_keywords %}<span class="chip kw">{{ k }}</span>{% endfor %}
+    {% if not result.jd_only_keywords %}<span class="empty">None.</span>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Tailored resume bullets</h2>
+  <p class="muted">One suggestion per missing skill, written in the job description&rsquo;s own wording.
+  Only use a suggestion if it accurately reflects your experience.</p>
+  {% if result.bullets %}
+    {% for b in result.bullets %}
+    <div class="bullet"><b>{{ b.skill }}:</b> {{ b.suggestion }}</div>
+    {% endfor %}
+  {% else %}
+  <p class="empty">No missing skills &mdash; nothing to add.</p>
+  {% endif %}
+</div>
+
+{% if resume_source is defined %}
+<div class="card">
+  <h2>Create a tailored resume draft</h2>
+  <p class="muted">
+    Matched skills already found in your resume will be highlighted. For a missing skill,
+    add a real example only if you have that experience; blank entries are left out.
+    The draft is built in this browser and is not saved to analysis history.
+    The PDF button opens Chrome's print screen; choose "Save as PDF".
+    {% if resume_photo_data %}The loaded photo below will be included in the PDF.{% endif %}
+  </p>
+  {% if resume_photo_data %}
+  <div class="photo-preview">
+    <img src="{{ resume_photo_data }}" alt="Loaded profile photo">
+    <span class="muted">Profile photo loaded</span>
+  </div>
+  {% endif %}
+  {% if result.missing_skills %}
+    {% for skill in result.missing_skills %}
+    <label for="evidence-{{ loop.index }}">Your real experience with {{ skill }} (optional)</label>
+    <textarea id="evidence-{{ loop.index }}" data-missing-skill="{{ skill }}"
+      placeholder="If true, describe a project or task where you used this skill and the result. Leave blank if you have no experience."></textarea>
+    {% endfor %}
+  {% else %}
+    <p class="muted">No missing job skills were detected. Your current skills will be highlighted.</p>
+  {% endif %}
+  <label for="baseResume">Current resume draft</label>
+  <textarea id="baseResume">{{ resume_source }}</textarea>
+  <button class="btn" id="buildResume" type="button">Build Tailored Resume</button>
+  <button class="btn btn-gold" id="downloadResumePdf" type="button" disabled>Save Resume as PDF</button>
+  <button class="btn btn-small" id="downloadResumeText" type="button" disabled>Download Plain Text</button>
+  <label for="tailoredResume">Generated resume draft</label>
+  <textarea class="resume-output" id="tailoredResume" readonly placeholder="Your resume draft will appear here."></textarea>
+</div>
+<h3 id="resumePreviewTitle" hidden>Formatted resume preview</h3>
+<div id="resumePrintView" aria-hidden="true"></div>
+<script>
+(() => {
+  const matchedSkills = {{ result.matched_skills|tojson }};
+  const role = {{ result.job_title|tojson }};
+  const photoData = {{ resume_photo_data|default(none)|tojson }};
+  const output = document.getElementById("tailoredResume");
+  const pdfButton = document.getElementById("downloadResumePdf");
+  const textButton = document.getElementById("downloadResumeText");
+  const printView = document.getElementById("resumePrintView");
+  const previewTitle = document.getElementById("resumePreviewTitle");
+
+  const getResumeLines = () => {
+    const sourceLines = document.getElementById("baseResume").value.split(/\r?\n/);
+    const stopIndex = sourceLines.findIndex((line) => {
+      const trimmed = line.trim();
+      return /\b(APPLICATION ANSWERS|ASHBY FORM|FORM GUIDE|FIELD BY FIELD|COPY\s*(?:&|AND)\s*PASTE)\b/i.test(trimmed) ||
+        (/^RESUME\b/i.test(trimmed) && /\bPAGE\s+1[^\w]?\s*2\b/i.test(trimmed));
+    });
+    return stopIndex < 0 ? sourceLines : sourceLines.slice(0, stopIndex);
+  };
+
+  const buildResumeMarkup = () => {
+    const escapeHtml = (value) => value.replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+    const lines = getResumeLines();
+    const headingPattern = /^(PROFESSIONAL SUMMARY|CAREER SUMMARY|SUMMARY|PROFILE|OBJECTIVE|PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|WORK HISTORY|EXPERIENCE|EMPLOYMENT|PROJECT EXPERIENCE|PROJECTS|CORE COMPETENCIES|CORE SKILLS|TECHNICAL SKILLS|SKILLS|EDUCATION|CERTIFICATIONS?|AWARDS|LANGUAGES|AVAILABILITY|ADDITIONAL EXPERIENCE|ADDITIONAL INFORMATION)(?:\s*,?\s*CONTINUED)?\s*:?\s*$/i;
+    const header = [];
+    const originalSections = [];
+    let currentSection = null;
+
+    lines.forEach((line) => {
+      const trimmed = line.trim();
+      if (headingPattern.test(trimmed)) {
+        const title = trimmed.replace(/,\s*CONTINUED$/i, "").replace(/:$/, "");
+        if (!currentSection || currentSection.title !== title) {
+          currentSection = { title, lines: [] };
+          originalSections.push(currentSection);
+        }
+      } else if (currentSection) {
+        currentSection.lines.push(line);
+      } else {
+        header.push(line);
+      }
+    });
+
+    if (!originalSections.length && header.length > 1) {
+      originalSections.push({ title: "PROFILE", lines: header.slice(1) });
+      header.splice(1);
+    }
+    const headerContent = header.filter((line) => line.trim());
+    if (/^RESUME\b/i.test(headerContent[0] || "") && headerContent.length > 1) {
+      headerContent.shift();
+    }
+    const name = headerContent.shift() || "Resume";
+    const contactPattern = /@|\b(phone|mobile|email|location|linkedin|website|tel)\s*:/i;
+    let subtitle = "";
+    if (headerContent[0] && headerContent[0].length < 100 && !contactPattern.test(headerContent[0])) {
+      subtitle = headerContent.shift().replace(/\s*\|\s*Target role:.*/i, "");
+    }
+    const contactLines = headerContent.filter((line) => contactPattern.test(line));
+    const contact = (contactLines.length ? contactLines : headerContent)
+      .join(" | ")
+      .replace(/\s*\|\s*(?:Target role|Education|Channels):.*/i, "");
+    const additions = Array.from(document.querySelectorAll("[data-missing-skill]"))
+      .map((field) => ({
+        skill: field.dataset.missingSkill,
+        evidence: field.value.trim().replace(/\s*\n\s*/g, " ")
+      }))
+      .filter((entry) => entry.evidence);
+    const sections = [];
+    if (matchedSkills.length) {
+      sections.push(`<section><h2>Relevant Skills</h2><p>${escapeHtml(matchedSkills.join(" · "))}</p></section>`);
+    }
+
+    const renderLines = (section) => {
+      const blocks = [];
+      let paragraph = [];
+      let bullets = [];
+      const listSection = /^(EXPERIENCE|CORE SKILLS|CORE COMPETENCIES|TECHNICAL SKILLS|SKILLS)$/i.test(section.title);
+      const flushParagraph = () => {
+        if (paragraph.length) {
+          const text = paragraph.join(" ");
+          let className = "";
+          if (/^EXPERIENCE$/i.test(section.title)) {
+            if (/\s[—–-]\s/.test(text) && !/\b(?:19|20)\d{2}\b/.test(text)) {
+              className = "resume-entry-title";
+            } else if (/\b(?:19|20)\d{2}\b|\b(Remote|Hybrid|On-site)\b/i.test(text)) {
+              className = "resume-entry-meta";
+            }
+          }
+          blocks.push(`<p${className ? ` class="${className}"` : ""}>${escapeHtml(text)}</p>`);
+          paragraph = [];
+        }
+      };
+      const flushBullets = () => {
+        if (bullets.length) {
+          const items = bullets.map((item) => {
+            const separator = item.indexOf(":");
+            if (/^(CORE SKILLS|CORE COMPETENCIES|TECHNICAL SKILLS|SKILLS)$/i.test(section.title) &&
+                separator > 1 && separator < 70) {
+              return `<li><strong>${escapeHtml(item.slice(0, separator))}:</strong>${escapeHtml(item.slice(separator + 1))}</li>`;
+            }
+            return `<li>${escapeHtml(item)}</li>`;
+          });
+          blocks.push(`<ul>${items.join("")}</ul>`);
+          bullets = [];
+        }
+      };
+      section.lines.forEach((line) => {
+        const trimmed = line.trim();
+        const indented = /^\s{2,}\S/.test(line);
+        if (!trimmed) {
+          flushParagraph();
+          flushBullets();
+        } else if (/^[-*•]\s+/.test(trimmed)) {
+          flushParagraph();
+          bullets.push(trimmed.replace(/^[-*•]\s+/, ""));
+        } else if (listSection && indented) {
+          flushParagraph();
+          if (bullets.length) {
+            bullets[bullets.length - 1] += ` ${trimmed}`;
+          } else {
+            bullets.push(trimmed);
+          }
+        } else {
+          flushBullets();
+          if (/^EXPERIENCE$/i.test(section.title) && paragraph.length &&
+              /\s[—–-]\s/.test(paragraph.join(" ")) &&
+              !/\b(?:19|20)\d{2}\b/.test(paragraph.join(" ")) &&
+              /\b(?:19|20)\d{2}\b|\b(Remote|Hybrid|On-site)\b/i.test(trimmed)) {
+            flushParagraph();
+          }
+          paragraph.push(trimmed);
+        }
+      });
+      flushParagraph();
+      flushBullets();
+      return blocks.join("");
+    };
+
+    originalSections.forEach((section) => {
+      sections.push(`<section><h2>${escapeHtml(section.title)}</h2>${renderLines(section)}</section>`);
+    });
+    if (additions.length) {
+      sections.push(
+        `<section><h2>Additional Relevant Experience</h2><ul>${additions.map((entry) =>
+          `<li><strong>${escapeHtml(entry.skill)}:</strong> ${escapeHtml(entry.evidence)}</li>`
+        ).join("")}</ul></section>`
+      );
+    }
+
+    return `<header class="resume-header"><div><h1>${escapeHtml(name)}</h1>
+      <div class="role">${escapeHtml(subtitle || role)}</div>
+      ${contact ? `<div class="contact">${escapeHtml(contact)}</div>` : ""}</div>
+      ${photoData ? `<img class="resume-photo" src="${photoData}" alt="Profile photo">` : ""}
+      </header>${sections.join("")}`;
+  };
+
+  document.getElementById("buildResume").addEventListener("click", () => {
+    const source = getResumeLines().join("\n").trim();
+    const sections = [];
+    if (matchedSkills.length) {
+      sections.push(`RELEVANT SKILLS\n${matchedSkills.join(", ")}`);
+    }
+    if (source) {
+      sections.push(source);
+    }
+    const additions = Array.from(document.querySelectorAll("[data-missing-skill]"))
+      .map((field) => ({
+        skill: field.dataset.missingSkill,
+        evidence: field.value.trim().replace(/\s*\n\s*/g, " ")
+      }))
+      .filter((entry) => entry.evidence);
+    if (additions.length) {
+      sections.push(
+        `ADDITIONAL EXPERIENCE FOR ${role.toUpperCase()}\n` +
+        additions.map((entry) => `- ${entry.skill}: ${entry.evidence}`).join("\n")
+      );
+    }
+
+    output.value = sections.join("\n\n");
+    pdfButton.disabled = !output.value;
+    textButton.disabled = !output.value;
+    printView.innerHTML = buildResumeMarkup();
+    printView.classList.add("is-visible");
+    printView.setAttribute("aria-hidden", "false");
+    previewTitle.hidden = false;
+  });
+
+  textButton.addEventListener("click", () => {
+    if (!output.value) return;
+    const safeRole = role.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const link = document.createElement("a");
+    const objectUrl = URL.createObjectURL(new Blob([output.value], { type: "text/plain;charset=utf-8" }));
+    link.href = objectUrl;
+    link.download = `${safeRole || "tailored"}-resume.txt`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  });
+
+  pdfButton.addEventListener("click", () => {
+    if (!output.value) return;
+    printView.innerHTML = buildResumeMarkup();
+    printView.classList.add("is-visible");
+    printView.setAttribute("aria-hidden", "false");
+    previewTitle.hidden = false;
+    const previousTitle = document.title;
+    document.title = `Resume - ${role}`;
+    window.print();
+    document.title = previousTitle;
+  });
+})();
+</script>
+{% endif %}
+
+<div class="card">
+  <h2>Cover-letter draft</h2>
+  <pre class="cover">{{ result.cover_letter }}</pre>
+  <p><a class="btn btn-small" href="{{ url_for('index') }}">Run Another Analysis</a>
+  <a class="btn btn-small btn-gold" href="{{ url_for('history') }}">View History</a></p>
+</div>
+{% endblock %}

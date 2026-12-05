@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}New Analysis &mdash; AI Job-Match Automator{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Match your resume to a job</h2>
+  <p class="muted">Paste the text or upload TXT, Markdown, PDF, or image files for each side. PDFs and clear images are processed with local text extraction/OCR, and the app estimates the match,
+  shows which skills you already prove and which are missing, then drafts tailored resume bullets
+  and a cover letter &mdash; all computed locally.</p>
+  <form action="{{ url_for('analyze_route') }}" method="post" enctype="multipart/form-data">
+    <div class="two-col">
+      <div>
+        <label for="resume_text">Your resume</label>
+        <textarea id="resume_text" name="resume_text" placeholder="Paste your resume text here...">{{ resume_text }}</textarea>
+        <label for="resume_file" style="font-weight:normal;">Or upload a file:</label>
+        <input type="file" id="resume_file" name="resume_file" accept=".txt,.pdf,.md,.png,.jpg,.jpeg,.bmp,.tiff">
+        <label for="profile_photo_file" style="font-weight:normal;">Optional profile photo (for text resumes or scanned files):</label>
+        <input type="file" id="profile_photo_file" name="profile_photo_file" accept=".png,.jpg,.jpeg,.bmp,.tiff,.webp">
+        <p class="muted">If you paste resume text and choose a portrait image in the resume-file field, the text and photo will both be used.</p>
+      </div>
+      <div>
+        <label for="jd_text">Job description</label>
+        <textarea id="jd_text" name="jd_text" placeholder="Paste the job description here...">{{ jd_text }}</textarea>
+        <label for="jd_file" style="font-weight:normal;">Or upload a file:</label>
+        <input type="file" id="jd_file" name="jd_file" accept=".txt,.pdf,.md,.png,.jpg,.jpeg,.bmp,.tiff">
+      </div>
+    </div>
+    <button class="btn" type="submit">Analyze Match</button>
+    <a class="btn btn-gold" href="{{ url_for('index', sample=1) }}">Load Sample Data</a>
+  </form>
+</div>
+<div class="card">
+  <h2>How the score works</h2>
+  <p class="muted">Estimated score = 40% TF-IDF cosine similarity between your resume and the job description
+  + 60% skill coverage (skills the job asks for that your resume already proves). 80+ is an
+  excellent match, 60&ndash;79 strong, 40&ndash;59 fair, below 40 needs tailoring. Everything runs
+  in pure Python &mdash; no external APIs, no accounts, no uploads to any server.</p>
+</div>
+{% endblock %}

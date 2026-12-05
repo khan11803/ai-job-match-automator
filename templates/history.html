@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}History &mdash; AI Job-Match Automator{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Past analyses</h2>
+  {% if rows %}
+  <form action="{{ url_for('clear_history') }}" method="post" onsubmit="return confirm('Delete every saved analysis?');">
+    <button class="btn btn-small" type="submit">Clear History</button>
+  </form>
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Candidate</th><th>Role</th><th>Score</th><th>Matched</th><th>Missing</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.created_at }}</td>
+        <td>{{ r.resume_label }}</td>
+        <td>{{ r.jd_label }}</td>
+        <td><span class="score-pill" style="background:{% if r.score >= 80 %}#1e7d32{% elif r.score >= 60 %}#c9a227{% elif r.score >= 40 %}#b26a00{% else %}#b3261e{% endif %};">{{ r.score }}%</span></td>
+        <td>{{ r.matched_count }}</td>
+        <td>{{ r.missing_count }}</td>
+        <td>
+          <a href="{{ url_for('result', analysis_id=r.id) }}">View</a>
+          <form action="{{ url_for('delete_history', analysis_id=r.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Delete this analysis?');">
+            <button type="submit" style="border:0;background:none;color:#b3261e;text-decoration:underline;cursor:pointer;padding:0 0 0 8px;">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No analyses yet. Run your first match from the New Analysis page.</p>
+  {% endif %}
+</div>
+{% endblock %}
