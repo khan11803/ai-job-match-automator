@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import io
 import json
+import re
 
 from werkzeug.datastructures import FileStorage
 
@@ -47,6 +48,25 @@ class AppTests(unittest.TestCase):
 
     def tearDown(self):
         self.tempdir.cleanup()
+
+    def _csrf_token(self):
+        response = self.client.get("/history")
+        match = re.search(rb'name="csrf_token" value="([^"]+)"', response.data)
+        self.assertIsNotNone(match)
+        return match.group(1).decode()
+
+    def _insert_history_analysis(self):
+        with app_module.app.app_context():
+            db = app_module.get_db()
+            cur = db.execute(
+                """INSERT INTO analyses
+                   (created_at, resume_label, jd_label, score, matched,
+                    missing, resume_text, jd_text, result)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                ("2026-01-01", "Resume", "Role", 50, "[]", "[]", "", "", "{}"),
+            )
+            db.commit()
+            return cur.lastrowid
 
     def test_index_and_sample_routes(self):
         self.assertEqual(self.client.get("/").status_code, 200)
@@ -249,45 +269,55 @@ class AppTests(unittest.TestCase):
         self.assertNotIn("resume_text", stored_result)
 
     def test_delete_and_clear_history(self):
-        with app_module.app.app_context():
-            db = app_module.get_db()
-            cur = db.execute(
-                """INSERT INTO analyses
-                   (created_at, resume_label, jd_label, score, matched,
-                    missing, resume_text, jd_text, result)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                ("2026-01-01", "Resume", "Role", 50, "[]", "[]", "", "", "{}"),
-            )
-            db.commit()
-            analysis_id = cur.lastrowid
+        analysis_id = self._insert_history_analysis()
+        token = self._csrf_token()
 
         self.assertEqual(
             self.client.post(
                 f"/history/{analysis_id}/delete",
+                data={"csrf_token": token},
                 follow_redirects=False,
             ).status_code,
             302,
         )
 
-        with app_module.app.app_context():
-            db = app_module.get_db()
-            db.execute(
-                """INSERT INTO analyses
-                   (created_at, resume_label, jd_label, score, matched,
-                    missing, resume_text, jd_text, result)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                ("2026-01-01", "Resume", "Role", 50, "[]", "[]", "", "", "{}"),
-            )
-            db.commit()
+        self._insert_history_analysis()
 
         self.assertEqual(
-            self.client.post("/history/clear", follow_redirects=False).status_code,
+            self.client.post(
+                "/history/clear",
+                data={"csrf_token": token},
+                follow_redirects=False,
+            ).status_code,
             302,
         )
         db = sqlite3.connect(app_module.DB_PATH)
         count = db.execute("SELECT COUNT(*) FROM analyses").fetchone()[0]
         db.close()
         self.assertEqual(count, 0)
+
+    def test_history_mutations_reject_missing_or_invalid_csrf(self):
+        analysis_id = self._insert_history_analysis()
+
+        delete_response = self.client.post(
+            f"/history/{analysis_id}/delete",
+            follow_redirects=False,
+        )
+        clear_response = self.client.post(
+            "/history/clear",
+            data={"csrf_token": "invalid\u00e9"},
+            follow_redirects=False,
+        )
+
+        self.assertEqual(delete_response.status_code, 302)
+        self.assertEqual(clear_response.status_code, 302)
+        self.assertEqual(delete_response.headers["Location"], "/history")
+        self.assertEqual(clear_response.headers["Location"], "/history")
+        with app_module.app.app_context():
+            count = app_module.get_db().execute(
+                "SELECT COUNT(*) FROM analyses"
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
 
 
 if __name__ == "__main__":

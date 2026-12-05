@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -27,6 +28,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 
@@ -41,9 +43,32 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tiff"}
 PROFILE_PHOTO_EXTENSIONS = IMAGE_EXTENSIONS | {".webp"}
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("JOB_MATCH_SECRET_KEY", "dev-only-change-in-production")
+app.secret_key = os.environ.get("JOB_MATCH_SECRET_KEY") or secrets.token_hex(32)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB uploads
 MAX_PDF_INFLATED_BYTES = 20 * 1024 * 1024
+
+
+def _csrf_token():
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_token"] = token
+    return token
+
+
+def _valid_csrf_token():
+    submitted = request.form.get("csrf_token", "")
+    expected = session.get("_csrf_token", "")
+    return bool(
+        submitted
+        and expected
+        and secrets.compare_digest(submitted.encode("utf-8"), expected.encode("utf-8"))
+    )
+
+
+@app.context_processor
+def inject_csrf_token():
+    return {"csrf_token": _csrf_token}
 
 
 # ---------------------------------------------------------------------------
@@ -481,6 +506,9 @@ def history_detail(analysis_id):
 
 @app.route("/history/<int:analysis_id>/delete", methods=["POST"])
 def delete_history(analysis_id):
+    if not _valid_csrf_token():
+        flash("Request could not be verified. Reload the page and try again.", "error")
+        return redirect(url_for("history"))
     db = get_db()
     cur = db.execute("DELETE FROM analyses WHERE id = ?", (analysis_id,))
     db.commit()
@@ -492,6 +520,9 @@ def delete_history(analysis_id):
 
 @app.route("/history/clear", methods=["POST"])
 def clear_history():
+    if not _valid_csrf_token():
+        flash("Request could not be verified. Reload the page and try again.", "error")
+        return redirect(url_for("history"))
     db = get_db()
     db.execute("DELETE FROM analyses")
     db.commit()

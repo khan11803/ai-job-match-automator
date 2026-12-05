@@ -5,6 +5,7 @@
   <h2>Past analyses</h2>
   {% if rows %}
   <form action="{{ url_for('clear_history') }}" method="post" onsubmit="return confirm('Delete every saved analysis?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="btn btn-small" type="submit">Clear History</button>
   </form>
   <table>
@@ -23,6 +24,7 @@
         <td>
           <a href="{{ url_for('result', analysis_id=r.id) }}">View</a>
           <form action="{{ url_for('delete_history', analysis_id=r.id) }}" method="post" style="display:inline;" onsubmit="return confirm('Delete this analysis?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" style="border:0;background:none;color:#b3261e;text-decoration:underline;cursor:pointer;padding:0 0 0 8px;">Delete</button>
           </form>
         </td>

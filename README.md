@@ -91,5 +91,7 @@ AI Automation / Content Creator role — then press **Analyze Match**.
 - The matching engine (`matcher.py`) uses only the Python standard library.
 - History is stored locally in `data/history.db`. Delete that file for a
   clean slate.
+- History deletion forms use CSRF tokens. The Flask session signing key is
+  generated randomly at startup unless `JOB_MATCH_SECRET_KEY` is configured.
 - The skill vocabulary lives in `matcher.py` (`SKILLS` dict) — add your own
   skills and aliases there.
